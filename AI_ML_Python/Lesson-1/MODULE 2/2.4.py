@@ -1,4 +1,4 @@
-
+#In ChurnShield, an A/B test is run on 1,000 customers in control (retention rate = 82%) and 1,000 in treatment (retention rate = 86%). Perform a two-proportion z-test to determine if the 4% retention lift has a p-value < 0.05.
 from statsmodels.stats.proportion import proportions_ztest
 
 # Number of customers

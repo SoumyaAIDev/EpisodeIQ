@@ -1,3 +1,4 @@
+#Given a batch of 5 customer feature vectors (shape 5, 3) and a neural layer weight matrix of shape (3, 4), perform matrix multiplication using NumPy's `@` operator and add a bias vector of shape (4,). Confirm the output shape is (5, 4).
 import numpy as np
 
 # Customer feature vectors (5 customers, 3 features)

@@ -1,4 +1,4 @@
-
+#In SensorGuard, calculate the Z-scores for a temperature array: `(x - mean) / std`. Filter and return all readings with absolute Z-score > 3.0 (3-sigma rule for anomaly candidate screening).
 import numpy as np
 
 # Temperature readings from sensors
