@@ -1,0 +1,35 @@
+# --- Web API ---
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.20          # file uploads
+
+# --- Settings and validation ---
+pydantic==2.10.3
+pydantic-settings==2.7.0
+
+# --- Database ---
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0                   # async driver (FastAPI)
+psycopg[binary]==3.2.3            # sync driver (Celery worker, LangGraph checkpoints)
+psycopg-pool==3.2.4
+pgvector==0.3.6                   # vector column type for SQLAlchemy
+alembic==1.14.0                   # database migrations
+
+# --- Background jobs ---
+celery==5.4.0
+kombu==5.4.2                      # pinned: newer kombu needs redis-py 6+
+redis==5.2.1
+
+# --- AI ---
+openai==1.58.1
+langchain-core==0.3.28
+langchain-openai==0.2.14
+langgraph==0.2.60
+langgraph-checkpoint==2.1.2
+langgraph-checkpoint-postgres==2.0.9
+youtube-transcript-api==1.0.3
+
+# --- HTTP client (YouTube oEmbed) and tests ---
+httpx==0.28.1
+requests==2.32.3                  # used directly for YouTube network errors
+pytest==8.3.4
