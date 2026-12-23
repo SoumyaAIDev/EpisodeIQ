@@ -13,7 +13,7 @@ from app.core.exceptions import (
 )
 from app.models import AgentRun, Podcast
 from app.models.enums import AgentRunStatus
-from app.tasks.agent_tasks import resume_agent_task, run_agent_task
+from app.tasks.agents_task import resume_agent_task, run_agent_task
 from app.tasks.queue import enqueue
 
 

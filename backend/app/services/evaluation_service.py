@@ -14,7 +14,7 @@ from app.core.exceptions import (
 )
 from app.models import EvaluationResult, EvaluationRun
 from app.models.enums import EvaluationStatus
-from app.tasks.evaluation_tasks import run_evaluation_task
+from app.tasks.evaluation_task import run_evaluation_task
 from app.tasks.queue import enqueue
 
 

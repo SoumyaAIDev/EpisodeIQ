@@ -13,23 +13,14 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.database.connection import sync_session
 from app.ingestion.transcription import probe_duration, transcribe_audio
-from app.ingestion.youtube import (
-    CaptionsFetchError,
-    CaptionsUnavailableError,
-    fetch_captions,
-    fetch_metadata,
-)
+from app.ingestion.youtube import download_audio, fetch_metadata
 from app.models import Podcast, Summary, Transcript
-from app.models.enums import PodcastStatus, SourceType, TranscriptSource
+from app.models.enums import PodcastStatus, TranscriptSource
 from app.rag.chunking import chunk_segments
-from app.rag.embeddings import store_chunks_with_embeddings
+from app.rag.embedding import store_chunks_with_embeddings
 from app.summarization.map_reduce import summarize_transcript
 
 logger = logging.getLogger(__name__)
-
-
-class PipelineStop(Exception):
-    """Stop processing without marking the podcast as failed (e.g. needs audio)."""
 
 
 def _set_status(
@@ -63,31 +54,16 @@ def _get_segments(
 
         return transcribe_audio(audio), TranscriptSource.WHISPER
 
-    _set_status(session, podcast, PodcastStatus.FETCHING_TRANSCRIPT, 5)
+    _set_status(session, podcast, PodcastStatus.TRANSCRIBING, 10)
     metadata = fetch_metadata(podcast.youtube_video_id)
     podcast.title = podcast.title or metadata.title
     podcast.channel_name = podcast.channel_name or metadata.channel_name
-
+    logger.info("Retrieving YouTube audio for automatic transcription: %s", podcast.id)
+    audio_path = download_audio(podcast.youtube_video_id, settings.upload_path)
     try:
-        segments, language = fetch_captions(
-            podcast.youtube_video_id,
-            settings.caption_language_list,
-        )
-    except CaptionsUnavailableError as exc:
-        _set_status(
-            session,
-            podcast,
-            PodcastStatus.NEEDS_AUDIO,
-            0,
-            f"No captions available ({exc}). Upload the audio file to continue.",
-        )
-        raise PipelineStop from exc
-    except CaptionsFetchError as exc:
-        raise ValueError(str(exc)) from exc
-
-    podcast.language = language
-
-    return segments, TranscriptSource.CAPTIONS
+        return transcribe_audio(audio_path), TranscriptSource.WHISPER
+    finally:
+        audio_path.unlink(missing_ok=True)
 
 
 def process_podcast(podcast_id: uuid.UUID) -> None:
@@ -179,9 +155,6 @@ def process_podcast(podcast_id: uuid.UUID) -> None:
             )
 
             _set_status(session, podcast, PodcastStatus.COMPLETED, 100)
-
-        except PipelineStop:
-            return
 
         except Exception as exc:  # any failure: record it so the UI can show it
             logger.exception("Processing failed for %s", podcast_id)

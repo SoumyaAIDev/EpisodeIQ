@@ -28,6 +28,7 @@ langgraph==0.2.60
 langgraph-checkpoint==2.1.2
 langgraph-checkpoint-postgres==2.0.9
 youtube-transcript-api==1.0.3
+yt-dlp==2026.12.12
 
 # --- HTTP client (YouTube oEmbed) and tests ---
 httpx==0.28.1

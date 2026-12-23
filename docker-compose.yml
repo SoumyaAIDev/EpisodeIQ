@@ -45,7 +45,9 @@ services:
       - "1025:1025"
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: DockerFile
     env_file: .env
     environment: *backend-env
     ports:
@@ -59,7 +61,9 @@ services:
         condition: service_healthy
 
   worker:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: DockerFile
     command: celery -A app.tasks.celery_app worker --loglevel=INFO --concurrency=2
     env_file: .env
     environment: *backend-env

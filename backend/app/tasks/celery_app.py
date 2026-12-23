@@ -15,9 +15,9 @@ celery_app = Celery(
     "podcast_agent",
     broker=settings.redis_url,
     include=[
-        "app.tasks.podcast_tasks",
-        "app.tasks.agent_tasks",
-        "app.tasks.evaluation_tasks",
+        "app.tasks.podcast_task",
+        "app.tasks.agents_task",
+        "app.tasks.evaluation_task",
     ],
 )
 

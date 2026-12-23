@@ -1,6 +1,6 @@
 import uuid
 
-from app.services.processing_service import process_podcast
+from app.services.processing_services import process_podcast
 from app.tasks.celery_app import celery_app
 
 

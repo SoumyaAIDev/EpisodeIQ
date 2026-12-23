@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.database.connection import sync_session
 from app.evaluation import metrics
-from app.evaluation.judge import judge_faithfulness, judge_relevance
+from app.evaluation.jugde import judge_faithfulness, judge_relevance
 from app.models import EvaluationResult, EvaluationRun, Podcast
 from app.models.enums import EvaluationStatus, PodcastStatus
 from app.rag.pipeline import GroundedAnswer, build_answer_messages, format_sources

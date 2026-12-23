@@ -1,11 +1,13 @@
-"""YouTube helpers: validate URLs, fetch title/channel, fetch captions (no audio download)."""
+"""YouTube helpers for URL validation, metadata, captions, and audio fallback."""
 
 import logging
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import requests
+import yt_dlp
 from youtube_transcript_api import (
     IpBlocked,
     NoTranscriptFound,
@@ -31,7 +33,7 @@ _PATTERNS = [
 
 
 class CaptionsUnavailableError(Exception):
-    """The video has no captions; the user should upload audio instead."""
+    """The video does not provide captions, so automatic audio transcription is needed."""
 
 
 class CaptionsFetchError(Exception):
@@ -96,11 +98,11 @@ def fetch_captions(video_id: str, languages: list[str]) -> tuple[list[dict], str
     except (RequestBlocked, IpBlocked) as exc:
         raise CaptionsFetchError(
             "YouTube blocked the caption request from this server. "
-            "Try again later, or upload the audio file instead."
+            "The worker will try automatic audio transcription."
         ) from exc
     except requests.RequestException as exc:
         raise CaptionsFetchError(
-            "Could not reach YouTube. Check the internet connection and try again."
+            "Could not reach YouTube to fetch captions. The worker will try audio transcription."
         ) from exc
     except YouTubeTranscriptApiException as exc:
         raise CaptionsFetchError(
@@ -120,3 +122,29 @@ def fetch_captions(video_id: str, languages: list[str]) -> tuple[list[dict], str
             )
 
     return segments, fetched.language_code
+
+
+def download_audio(video_id: str, output_dir: Path) -> Path:
+    """Download a video's audio track for transcription; never download video."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    prefix = f"youtube_{video_id}"
+    options = {
+        "format": "bestaudio/best",
+        "outtmpl": str(output_dir / f"{prefix}.%(ext)s"),
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "max_filesize": 500 * 1024 * 1024,
+    }
+    try:
+        with yt_dlp.YoutubeDL(options) as downloader:
+            downloader.download([canonical_url(video_id)])
+    except Exception as exc:
+        raise CaptionsFetchError(
+            f"Could not retrieve audio from YouTube: {str(exc)[:300]}"
+        ) from exc
+
+    matches = sorted(output_dir.glob(f"{prefix}.*"))
+    if not matches:
+        raise CaptionsFetchError("YouTube did not provide a downloadable audio track.")
+    return matches[0]

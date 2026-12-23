@@ -44,20 +44,13 @@ class ConflictError(AppError):
 class ExternalServiceError(AppError):
     """OpenAI, YouTube or SMTP failed."""
 
-    def __init__(
-        self,
-        detail: str,
-        code: str = "EXTERNAL_SERVICE_ERROR",
-        status_code: int = status.HTTP_502_BAD_GATEWAY,
-    ) -> None:
+    def __init__(self, detail: str, code: str = "EXTERNAL_SERVICE_ERROR",
+                 status_code: int = status.HTTP_502_BAD_GATEWAY) -> None:
         super().__init__(detail, code, status_code)
 
 
 def _error(status_code: int, detail: str, code: str) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content={"detail": detail, "code": code},
-    )
+    return JSONResponse(status_code=status_code, content={"detail": detail, "code": code})
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -68,33 +61,20 @@ def register_exception_handlers(app: FastAPI) -> None:
         return _error(exc.status_code, exc.detail, exc.code)
 
     @app.exception_handler(StarletteHTTPException)
-    async def handle_http_error(
-        _: Request,
-        exc: StarletteHTTPException,
-    ) -> JSONResponse:
+    async def handle_http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = "NOT_FOUND" if exc.status_code == 404 else "HTTP_ERROR"
         return _error(exc.status_code, str(exc.detail), code)
 
     @app.exception_handler(RequestValidationError)
-    async def handle_validation_error(
-        _: Request,
-        exc: RequestValidationError,
-    ) -> JSONResponse:
+    async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         errors = exc.errors()
         first = errors[0] if errors else {}
         location = ".".join(str(part) for part in first.get("loc", []))
         message = f"{location}: {first.get('msg', 'Invalid request')}"
-        return _error(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            message,
-            "VALIDATION_ERROR",
-        )
+        return _error(status.HTTP_422_UNPROCESSABLE_ENTITY, message, "VALIDATION_ERROR")
 
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(
-        _: Request,
-        exc: Exception,
-    ) -> JSONResponse:
+    async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unexpected error: %s", exc)
         return _error(
             status.HTTP_500_INTERNAL_SERVER_ERROR,

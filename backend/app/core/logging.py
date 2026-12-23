@@ -10,8 +10,7 @@ def setup_logging(level: str = "INFO") -> None:
         level=level.upper(),
         format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
         stream=sys.stdout,
-        force=True,  # replace any earlier configuration
+        force=True, # replace any earlier configuration
     )
-
     # Uvicorn's access log is noisy; keep it at WARNING
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)

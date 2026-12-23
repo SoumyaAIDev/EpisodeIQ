@@ -19,7 +19,7 @@ from app.ingestion.transcription import ALLOWED_EXTENSIONS
 from app.ingestion.youtube import canonical_url, extract_video_id
 from app.models import Podcast, Summary, Transcript
 from app.models.enums import PodcastStatus, SourceType
-from app.tasks.podcast_tasks import process_podcast_task
+from app.tasks.podcast_task import process_podcast_task
 from app.tasks.queue import enqueue
 
 logger = logging.getLogger(__name__)

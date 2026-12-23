@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+/* Design tokens: cool paper, deep plum, amber "tape counter" timestamps. */
+@theme {
+  --color-paper: #f5f3f9;
+  --color-surface: #ffffff;
+  --color-ink: #231a34;
+  --color-muted: #69627a;
+  --color-line: #e6e0ee;
+
+  --color-plum-50: #f3eff9;
+  --color-plum-100: #e6ddf3;
+  --color-plum-500: #6a46a3;
+  --color-plum-700: #4a2d7a;
+  --color-plum-900: #2a1748;
+
+  --color-amber-tape: #f0b14a;
+  --color-amber-ink: #5a3a00;
+
+  --color-ok: #1f7a4d;
+  --color-warn: #9a5b00;
+  --color-bad: #b4233a;
+
+  --font-sans: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 82% 4%, rgb(240 177 74 / 16%), transparent 27rem),
+    radial-gradient(ellipse at 22% 18%, rgb(106 70 163 / 12%), transparent 34rem),
+    var(--color-paper);
+  background-attachment: fixed;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: #e6ddf3;
+  color: #2a1748;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-plum-500);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
