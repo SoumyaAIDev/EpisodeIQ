@@ -16,13 +16,15 @@ from app.core.config import get_settings
 from app.database.connection import sync_session
 from app.models import Podcast, ResearchReport, Summary, Transcript
 from app.rag.pipeline import format_sources
-from app.rag.retriever import search_chunks_sync
+from app.rag.reranker import candidate_count, rerank_sync
+from app.rag.retriever import RetrievedChunk, search_chunks_sync
 from app.services.email_service import EmailError, send_email as smtp_send
 from app.services.llm import get_llm
 from app.utils.time_format import format_timestamp, parse_timestamp
 
 MAX_TRANSCRIPT_CHARS = 12_000
 SEND_EMAIL = "send_email"
+NOT_ALLOWED = "Error: podcast_id must be the UUID of a podcast selected for this run."
 
 
 def _uuid(value: str) -> uuid.UUID | None:
@@ -50,18 +52,45 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
     """Create the tools for one run. They 'close over' ctx, so the LLM can't change it."""
     settings = get_settings()
 
+    def allowed_id(podcast_id: str) -> uuid.UUID | None:
+        """The parsed id, or None if it is invalid or outside the user's selection."""
+        pid = _uuid(podcast_id)
+        if ctx.podcast_ids and pid not in ctx.podcast_ids:
+            return None
+        return pid
+
     def scope(podcast_id: str | None) -> list[uuid.UUID] | None:
         if podcast_id:
-            pid = _uuid(podcast_id)
+            pid = allowed_id(podcast_id)
             return [pid] if pid else []
         return ctx.podcast_ids or None  # None = all podcasts
+
+    def find_chunks(
+        query: str,
+        ids: list[uuid.UUID] | None,
+        top_k: int,
+    ) -> list[RetrievedChunk]:
+        """Hybrid search, then reranking."""
+        llm = get_llm()
+        vector = llm.embed_query(query)
+        with sync_session() as session:
+            chunks = search_chunks_sync(
+                session,
+                query,
+                vector,
+                ids,
+                top_k=candidate_count(top_k, settings.rerank_enabled),
+            )
+        if settings.rerank_enabled:
+            chunks = rerank_sync(llm, query, chunks, top_k)
+        return chunks
 
     @tool
     def get_transcript(podcast_id: str) -> str:
         """Get a podcast's title and transcript with [mm:ss] time markers (long ones are trimmed)."""
-        pid = _uuid(podcast_id)
+        pid = allowed_id(podcast_id)
         if pid is None:
-            return "Error: podcast_id must be a UUID."
+            return NOT_ALLOWED
         with sync_session() as session:
             podcast = session.get(Podcast, pid)
             transcript = session.scalar(
@@ -88,15 +117,8 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
         """Search transcripts by meaning and keywords. Leave podcast_id empty to search all podcasts in scope."""
         ids = scope(podcast_id)
         if ids == []:
-            return "Error: podcast_id must be a UUID."
-        with sync_session() as session:
-            chunks = search_chunks_sync(
-                session,
-                query,
-                get_llm().embed_query(query),
-                ids,
-                top_k=settings.retrieval_top_k,
-            )
+            return NOT_ALLOWED
+        chunks = find_chunks(query, ids, settings.retrieval_top_k)
         if not chunks:
             return "No matching passages found."
         lines = [
@@ -113,13 +135,15 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
         end_time: str,
     ) -> str:
         """Summarise the part of a podcast between two times ('12:30' or seconds)."""
-        pid = _uuid(podcast_id)
+        pid = allowed_id(podcast_id)
+        if pid is None:
+            return NOT_ALLOWED
         try:
             start, end = parse_timestamp(start_time), parse_timestamp(end_time)
         except ValueError as exc:
             return f"Error: {exc}"
-        if pid is None or end <= start:
-            return "Error: need a valid podcast_id and end_time after start_time."
+        if end <= start:
+            return "Error: end_time must be after start_time."
         with sync_session() as session:
             transcript = session.scalar(
                 select(Transcript).where(Transcript.podcast_id == pid)
@@ -145,9 +169,9 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
     @tool
     def extract_action_items(podcast_id: str) -> str:
         """Get the action items and practical advice from a podcast."""
-        pid = _uuid(podcast_id)
+        pid = allowed_id(podcast_id)
         if pid is None:
-            return "Error: podcast_id must be a UUID."
+            return NOT_ALLOWED
         with sync_session() as session:
             summary = session.scalar(
                 select(Summary).where(Summary.podcast_id == pid)
@@ -176,9 +200,9 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
     @tool
     def extract_recommendations(podcast_id: str) -> str:
         """Get the books, resources, tools and technologies recommended or mentioned in a podcast."""
-        pid = _uuid(podcast_id)
+        pid = allowed_id(podcast_id)
         if pid is None:
-            return "Error: podcast_id must be a UUID."
+            return NOT_ALLOWED
         with sync_session() as session:
             summary = session.scalar(
                 select(Summary).where(Summary.podcast_id == pid)
@@ -197,9 +221,11 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
     @tool
     def compare_podcasts(podcast_ids: list[str]) -> str:
         """Compare two or more podcasts (topics, agreements, differences, unique insights)."""
-        ids = [pid for pid in (_uuid(p) for p in podcast_ids) if pid]
-        if len(ids) < 2:
-            return "Error: give at least two valid podcast ids."
+        ids = [allowed_id(p) for p in podcast_ids]
+        if None in ids:
+            return NOT_ALLOWED
+        if len(set(ids)) < 2:
+            return "Error: give at least two different podcast ids."
         with sync_session() as session:
             rows = session.execute(
                 select(Podcast.title, Summary.detailed_summary, Summary.insights)
@@ -222,16 +248,10 @@ def build_tools(ctx: AgentContext) -> list[BaseTool]:
     @tool
     def generate_research_report(query: str) -> str:
         """Write and save a cited research report answering a question across the podcasts in scope."""
+        chunks = find_chunks(query, ctx.podcast_ids or None, top_k=10)
+        if not chunks:
+            return "No relevant passages found; no report was created."
         with sync_session() as session:
-            chunks = search_chunks_sync(
-                session,
-                query,
-                get_llm().embed_query(query),
-                ctx.podcast_ids or None,
-                top_k=10,
-            )
-            if not chunks:
-                return "No relevant passages found; no report was created."
             report = get_llm().chat(
                 [
                     {"role": "system", "content": prompts.REPORT_PROMPT},

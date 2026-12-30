@@ -15,6 +15,8 @@ The application also includes a LangGraph-powered AI research agent that can per
 - **Chat with Podcasts:** Ask questions about individual podcast episodes using Retrieval-Augmented Generation (RAG).
 - **Voice Questions:** Use the microphone button beside the chat input to dictate a podcast question (browser microphone permission is required).
 - **Installable Mobile Web App:** Install the site from a supported mobile browser to add it to your home screen. Open the site over HTTPS, then use the in-app **Install app** option or your browser's Add to Home Screen menu. This is a Progressive Web App, not a native Android APK.
+- **Follow-up Questions:** Follow-ups are rewritten into standalone questions using the chat history before searching.
+- **Reranked Search:** A small LLM reorders the hybrid search candidates so the most useful passages reach the answer. Turn it on or off per evaluation run to compare results.
 - **Timestamped Sources:** View clickable timestamps that take you directly to the relevant YouTube moment.
 - **Research Across Podcasts:** Search and retrieve information across multiple podcast episodes using hybrid search.
 - **AI Research Agent:** Execute multi-step research tasks using LangGraph and AI tools.

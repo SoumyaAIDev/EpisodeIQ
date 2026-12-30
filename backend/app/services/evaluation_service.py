@@ -26,6 +26,7 @@ async def start_evaluation(
     session: AsyncSession,
     top_k: int,
     mode: str,
+    rerank: bool,
     use_judge: bool,
 ) -> EvaluationRun:
     settings = get_settings()
@@ -42,6 +43,8 @@ async def start_evaluation(
         config={
             "top_k": top_k,
             "mode": mode,
+            "rerank": rerank,
+            "rerank_candidates": settings.rerank_candidates if rerank else None,
             "use_judge": use_judge,
             "llm_model": settings.llm_model,
             "judge_model": settings.llm_small_model,

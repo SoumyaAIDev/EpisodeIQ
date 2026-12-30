@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     retrieval_top_k: int = 5
     retrieval_candidates: int = 30
     rrf_k: int = 60
+    query_rewrite_enabled: bool = True        # make follow-up questions standalone
+    rerank_enabled: bool = True               # reorder candidates with the small model
+    rerank_candidates: int = 20
 
     # --- Email (Mailpit in development) ---
     smtp_host: str = "localhost"

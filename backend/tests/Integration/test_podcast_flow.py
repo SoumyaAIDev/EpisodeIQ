@@ -42,7 +42,7 @@ async def test_ingest_processes_and_summarises(
     ).json()
 
     assert len(transcript["segments"]) == 5
-    assert transcript["source"] == "captions"
+    assert transcript["source"] == "whisper"
 
     summary = (
         await client.get(f"/api/podcasts/{podcast_id}/summary")
@@ -145,6 +145,38 @@ async def test_chat_says_not_found(
 
 
 @pytest.mark.anyio
+async def test_follow_up_is_rewritten_and_results_are_reranked(
+    client: AsyncClient,
+    fake_ai,
+) -> None:
+    podcast_id = await _ingest(client)
+    fake_ai.standalone_question = "Which databases store embeddings with pgvector?"
+    fake_ai.ranking = [2, 1]
+
+    response = await client.post(
+        "/api/chat",
+        json={
+            "podcast_id": podcast_id,
+            "question": "What else did she say about that?",
+            "history": [
+                {"role": "user", "content": "What does she use for retrieval?"},
+                {"role": "assistant", "content": "She uses pgvector."},
+            ],
+            "top_k": 1,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert fake_ai.embedded_queries == [fake_ai.standalone_question]
+    assert fake_ai.calls[-3:] == [
+        "StandaloneQuestion",
+        "RerankResult",
+        "GroundedAnswer",
+    ]
+    assert len(response.json()["sources"]) == 1
+
+
+@pytest.mark.anyio
 async def test_research_across_podcasts(
     client: AsyncClient,
 ) -> None:
@@ -162,18 +194,18 @@ async def test_research_across_podcasts(
 
 
 @pytest.mark.anyio
-async def test_needs_audio_when_no_captions(
+async def test_failed_download_marks_podcast_failed(
     client: AsyncClient,
     monkeypatch,
 ) -> None:
-    from app.ingestion.youtube import CaptionsUnavailableError
+    from app.ingestion.youtube import CaptionsFetchError
 
-    def no_captions(video_id, languages):
-        raise CaptionsUnavailableError("Transcripts are disabled")
+    def no_audio(video_id, output_dir):
+        raise CaptionsFetchError("Could not retrieve audio from YouTube")
 
     monkeypatch.setattr(
-        "app.services.processing_service.fetch_captions",
-        no_captions,
+        "app.services.processing_services.download_audio",
+        no_audio,
     )
 
     podcast_id = await _ingest(client)
@@ -182,7 +214,7 @@ async def test_needs_audio_when_no_captions(
         await client.get(f"/api/podcasts/{podcast_id}/status")
     ).json()
 
-    assert status["status"] == "needs_audio"
+    assert status["status"] == "failed"
 
     chat = await client.post(
         "/api/chat",

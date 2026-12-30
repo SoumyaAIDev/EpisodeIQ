@@ -16,6 +16,8 @@ from app.evaluation.judge import (
     ClaimCheck,
 )
 from app.rag.pipeline import GroundedAnswer
+from app.rag.query import StandaloneQuestion
+from app.rag.reranker import RerankResult
 from app.schemas.insights import Chapter, Guest, PodcastInsights, Resource
 
 DIM = 1536
@@ -64,6 +66,9 @@ INSIGHTS = PodcastInsights(
 class FakeLLM:
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.embedded_queries: list[str] = []
+        self.standalone_question = "standalone question"
+        self.ranking: list[int] = []  # empty keeps the search order
 
     def embed(self, texts):
         return [fake_embedding(t) for t in texts]
@@ -72,6 +77,7 @@ class FakeLLM:
         return fake_embedding(text)
 
     async def aembed_query(self, text):
+        self.embedded_queries.append(text)
         return fake_embedding(text)
 
     def chat(self, messages, model=None, temperature=0.2):
@@ -102,6 +108,12 @@ class FakeLLM:
                 found_in_sources=True,
                 cited_sources=[1],
             )
+
+        if schema is StandaloneQuestion:
+            return StandaloneQuestion(question=self.standalone_question)
+
+        if schema is RerankResult:
+            return RerankResult(ranked_passages=self.ranking)
 
         if schema is FaithfulnessJudgement:
             return FaithfulnessJudgement(

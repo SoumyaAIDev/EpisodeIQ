@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class EvaluationRunRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
     mode: Literal["hybrid", "vector"] = "hybrid"
+    rerank: bool = True
     use_judge: bool = True
 
 

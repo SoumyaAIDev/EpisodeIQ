@@ -28,6 +28,7 @@ async def run(
         session,
         body.top_k,
         body.mode,
+        body.rerank,
         body.use_judge,
     )
     return EvaluationRunCreated(

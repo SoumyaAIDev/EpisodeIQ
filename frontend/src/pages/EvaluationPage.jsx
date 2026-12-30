@@ -40,6 +40,7 @@ export default function EvaluationPage() {
   const [form, setForm] = useState({
     top_k: 5,
     mode: "hybrid",
+    rerank: true,
     use_judge: true,
   });
   const [starting, setStarting] = useState(false);
@@ -154,6 +155,21 @@ export default function EvaluationPage() {
             <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
+                checked={form.rerank}
+                className="h-4 w-4 accent-plum-700"
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    rerank: e.target.checked,
+                  })
+                }
+              />
+              Rerank results
+            </label>
+
+            <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
                 checked={form.use_judge}
                 className="h-4 w-4 accent-plum-700"
                 onChange={(e) =>
@@ -178,7 +194,8 @@ export default function EvaluationPage() {
           <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted">
             <StatusBadge status={data.run.status} />
             Run from {formatDate(data.run.created_at)}, top k{" "}
-            {data.run.config.top_k}, {data.run.config.mode} search
+            {data.run.config.top_k}, {data.run.config.mode} search,{" "}
+            {data.run.config.rerank ? "reranked" : "no reranking"}
           </div>
 
           {data.run.status === "failed" && (

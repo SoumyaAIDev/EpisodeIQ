@@ -5,9 +5,12 @@ from collections import OrderedDict
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.exceptions import ConflictError
 from app.models.enums import PodcastStatus
 from app.rag.pipeline import GroundedAnswer, build_answer_messages
+from app.rag.query import rewrite_question
+from app.rag.reranker import candidate_count, rerank_async
 from app.rag.retriever import RetrievedChunk, search_chunks_async
 from app.schemas.chat import SourceOut
 from app.schemas.research import PodcastMatch
@@ -54,15 +57,22 @@ async def _answer(
     research: bool,
 ) -> tuple[GroundedAnswer, list[RetrievedChunk]]:
     llm = get_llm()
-    vector = await llm.aembed_query(question)
+    use_reranker = get_settings().rerank_enabled
+
+    # Search with a standalone question, so follow-ups like "why does she say that?" work.
+    search_question = await rewrite_question(llm, question, history)
+    vector = await llm.aembed_query(search_question)
 
     chunks = await search_chunks_async(
         session,
-        question,
+        search_question,
         vector,
         podcast_ids,
-        top_k,
+        candidate_count(top_k, use_reranker),
     )
+
+    if use_reranker:
+        chunks = await rerank_async(llm, search_question, chunks, top_k)
 
     if not chunks:
         return (

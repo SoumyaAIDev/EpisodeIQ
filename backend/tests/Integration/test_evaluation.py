@@ -7,10 +7,13 @@ from app.core.config import get_settings
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("rerank", [True, False])
 async def test_evaluation_run_produces_metrics(
     client: AsyncClient,
     tmp_path,
     monkeypatch,
+    fake_ai,
+    rerank: bool,
 ) -> None:
     await client.post(
         "/api/podcasts/ingest",
@@ -50,7 +53,7 @@ async def test_evaluation_run_produces_metrics(
 
     created = await client.post(
         "/api/evaluation/run",
-        json={"top_k": 3},
+        json={"top_k": 3, "rerank": rerank},
     )
 
     assert created.status_code == 202, created.text
@@ -60,6 +63,9 @@ async def test_evaluation_run_produces_metrics(
     ).json()
 
     assert body["run"]["status"] == "completed", body["run"]
+
+    assert body["run"]["config"]["rerank"] is rerank
+    assert ("RerankResult" in fake_ai.calls) is rerank
 
     metrics = body["run"]["metrics"]
 

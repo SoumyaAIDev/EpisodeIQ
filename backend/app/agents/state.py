@@ -19,4 +19,4 @@ class AgentContext:
 
     run_id: uuid.UUID
     podcast_ids: list[uuid.UUID] = field(default_factory=list)
-    user_email: str | None = None7j
+    user_email: str | None = None

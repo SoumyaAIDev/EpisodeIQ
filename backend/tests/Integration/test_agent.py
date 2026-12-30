@@ -1,9 +1,13 @@
 """The agent really calls tools, pauses before email, and resumes after a human decision."""
 
+import uuid
+
 import pytest
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage
 
+from app.agents.state import AgentContext
+from app.agents.tools import NOT_ALLOWED, build_tools
 from tests.fakes import ScriptedChatModel, ScriptQueue
 
 EMAIL = "me@example.com"
@@ -179,3 +183,75 @@ async def test_agent_rejects_unknown_podcast(
 
     assert response.status_code == 400
     assert response.json()["code"] == "INVALID_PODCAST"
+
+
+@pytest.mark.anyio
+async def test_two_emails_in_one_step_are_each_sent_once(
+    client: AsyncClient,
+    scripted_agent,
+) -> None:
+    state, sent = scripted_agent
+    podcast_id = await _podcast(client)
+    state.items.extend(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "id": f"mail_{n}",
+                        "name": "send_email",
+                        "args": {
+                            "recipient": EMAIL,
+                            "subject": f"Mail {n}",
+                            "content": "Hi",
+                        },
+                    }
+                    for n in (1, 2)
+                ],
+            ),
+            AIMessage(content="Both emails are handled."),
+        ]
+    )
+
+    run_id = (
+        await client.post(
+            "/api/agent/run",
+            json={
+                "message": "Send me two emails",
+                "podcast_ids": [podcast_id],
+                "user_email": EMAIL,
+            },
+        )
+    ).json()["run_id"]
+
+    for expected_status in ("awaiting_confirmation", "completed"):
+        await client.post(
+            f"/api/agent/{run_id}/confirm",
+            json={"approved": True},
+        )
+        run = (await client.get(f"/api/agent/{run_id}/status")).json()
+        assert run["status"] == expected_status, run
+
+    assert [subject for _, subject, _ in sent] == ["Mail 1", "Mail 2"]
+
+
+def test_tools_refuse_podcasts_outside_the_selection() -> None:
+    selected, other = uuid.uuid4(), str(uuid.uuid4())
+    tools = {
+        t.name: t
+        for t in build_tools(AgentContext(run_id=uuid.uuid4(), podcast_ids=[selected]))
+    }
+
+    for name, args in {
+        "get_transcript": {"podcast_id": other},
+        "search_chunks": {"query": "hiring", "podcast_id": other},
+        "summarize_section": {
+            "podcast_id": other,
+            "start_time": "0:00",
+            "end_time": "1:00",
+        },
+        "extract_action_items": {"podcast_id": other},
+        "extract_recommendations": {"podcast_id": other},
+        "compare_podcasts": {"podcast_ids": [str(selected), other]},
+    }.items():
+        assert tools[name].invoke(args) == NOT_ALLOWED, name

@@ -32,7 +32,7 @@ def migrated_database():
     with get_sync_engine().begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
 
-    command.upgrade(Config("alembic.ini"), "head")
+    command.upgrade(Config("app/database/alembic.ini"), "head")
     yield
 
 
@@ -45,13 +45,13 @@ def clean_tables():
 
 
 @pytest.fixture(autouse=True)
-def fake_ai(monkeypatch):
+def fake_ai(monkeypatch, tmp_path):
     """Replace OpenAI and YouTube with deterministic fakes everywhere they are used."""
     fake = FakeLLM()
 
     for module in [
         "app.services.chat_service",
-        "app.rag.embeddings",
+        "app.rag.embedding",
         "app.summarization.map_reduce",
         "app.agents.tools",
         "app.evaluation.runner",
@@ -61,7 +61,7 @@ def fake_ai(monkeypatch):
         monkeypatch.setattr(f"{module}.get_llm", lambda: fake)
 
     monkeypatch.setattr(
-        "app.services.processing_service.fetch_metadata",
+        "app.services.processing_services.fetch_metadata",
         lambda vid: VideoMetadata(
             title="Hiring AI Engineers",
             channel_name="AI Talks",
@@ -69,8 +69,13 @@ def fake_ai(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.services.processing_service.fetch_captions",
-        lambda vid, langs: (list(CAPTIONS), "en"),
+        "app.services.processing_services.download_audio",
+        lambda vid, out_dir: tmp_path / "audio.mp3",
+    )
+
+    monkeypatch.setattr(
+        "app.services.processing_services.transcribe_audio",
+        lambda path: list(CAPTIONS),
     )
 
     return fake

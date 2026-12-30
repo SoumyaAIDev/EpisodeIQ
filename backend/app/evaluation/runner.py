@@ -11,10 +11,11 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.database.connection import sync_session
 from app.evaluation import metrics
-from app.evaluation.jugde import judge_faithfulness, judge_relevance
+from app.evaluation.judge import judge_faithfulness, judge_relevance
 from app.models import EvaluationResult, EvaluationRun, Podcast
 from app.models.enums import EvaluationStatus, PodcastStatus
 from app.rag.pipeline import GroundedAnswer, build_answer_messages, format_sources
+from app.rag.reranker import candidate_count, rerank_sync
 from app.rag.retriever import search_chunks_sync
 from app.services.llm import get_llm
 
@@ -98,6 +99,7 @@ def run_evaluation(run_id: uuid.UUID) -> None:
                 cfg["mode"],
                 cfg["use_judge"],
             )
+            use_reranker = cfg.get("rerank", False)
 
             dataset = load_dataset(
                 cfg.get("dataset_path") or settings.evaluation_dataset_path
@@ -111,9 +113,18 @@ def run_evaluation(run_id: uuid.UUID) -> None:
                     item.question,
                     llm.embed_query(item.question),
                     [podcast_for[item.id]],
-                    top_k=top_k,
+                    top_k=candidate_count(top_k, use_reranker),
                     mode=mode,
                 )
+
+                if use_reranker:
+                    chunks = rerank_sync(
+                        llm,
+                        item.question,
+                        chunks,
+                        top_k,
+                        strict=True,
+                    )
 
                 spans = [
                     (c.start_seconds, c.end_seconds)

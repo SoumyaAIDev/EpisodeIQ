@@ -2,6 +2,7 @@
 
     agent --(read-only tool calls)--> tools --> (agent, or approval if an email is pending)
     agent --(send_email only)-------> approval --(interrupt: wait for a human)--> agent
+    approval --(another email is pending)--> approval
     agent --(no tool calls)---------> END
 """
 
@@ -22,6 +23,21 @@ def _last_ai_message(state: AgentState) -> AIMessage | None:
         if isinstance(message, AIMessage):
             return message
     return None
+
+
+def _pending_emails(state: AgentState) -> list[dict]:
+    """send_email calls from the last AI message that have no result yet."""
+    ai = _last_ai_message(state)
+    if ai is None:
+        return []
+    answered = {
+        m.tool_call_id for m in state["messages"] if isinstance(m, ToolMessage)
+    }
+    return [
+        call
+        for call in ai.tool_calls
+        if call["name"] == SEND_EMAIL and call["id"] not in answered
+    ]
 
 
 def _run_tool(tool: BaseTool | None, name: str, args: dict) -> str:
@@ -68,41 +84,42 @@ def build_graph(
         return {"messages": results}
 
     def approval_node(state: AgentState) -> dict:
-        """Pause the graph until a human approves or rejects the email."""
-        ai = _last_ai_message(state)
-        results = []
-        for call in ai.tool_calls:
-            if call["name"] != SEND_EMAIL:
-                continue
-            decision = interrupt(
-                {
-                    "tool": SEND_EMAIL,
-                    "tool_call_id": call["id"],
-                    "args": call["args"],
-                }
+        """Pause the graph until a human approves or rejects ONE email.
+
+        LangGraph re-runs the whole node when it resumes. Handling a single email per visit
+        saves its result before the next pause, so an approved email is never sent again.
+        """
+        call = _pending_emails(state)[0]
+        decision = interrupt(
+            {
+                "tool": SEND_EMAIL,
+                "tool_call_id": call["id"],
+                "args": call["args"],
+            }
+        )
+        approved = (
+            bool(decision.get("approved"))
+            if isinstance(decision, dict)
+            else bool(decision)
+        )
+        content = (
+            _run_tool(
+                tools_by_name.get(SEND_EMAIL),
+                SEND_EMAIL,
+                call["args"],
             )
-            approved = (
-                bool(decision.get("approved"))
-                if isinstance(decision, dict)
-                else bool(decision)
-            )
-            content = (
-                _run_tool(
-                    tools_by_name.get(SEND_EMAIL),
-                    SEND_EMAIL,
-                    call["args"],
-                )
-                if approved
-                else REJECTED
-            )
-            results.append(
+            if approved
+            else REJECTED
+        )
+        return {
+            "messages": [
                 ToolMessage(
                     content=content,
                     tool_call_id=call["id"],
                     name=SEND_EMAIL,
                 )
-            )
-        return {"messages": results}
+            ]
+        }
 
     def route_after_agent(state: AgentState) -> str:
         last = state["messages"][-1]
@@ -115,13 +132,8 @@ def build_graph(
             else "approval"
         )
 
-    def route_after_tools(state: AgentState) -> str:
-        ai = _last_ai_message(state)
-        return (
-            "approval"
-            if any(c["name"] == SEND_EMAIL for c in ai.tool_calls)
-            else "agent"
-        )
+    def route_to_pending_email(state: AgentState) -> str:
+        return "approval" if _pending_emails(state) else "agent"
 
     builder = StateGraph(AgentState)
     builder.add_node("agent", agent_node)
@@ -135,8 +147,12 @@ def build_graph(
     )
     builder.add_conditional_edges(
         "tools",
-        route_after_tools,
+        route_to_pending_email,
         ["approval", "agent"],
     )
-    builder.add_edge("approval", "agent")
+    builder.add_conditional_edges(
+        "approval",
+        route_to_pending_email,
+        ["approval", "agent"],
+    )
     return builder.compile(checkpointer=checkpointer)
